@@ -98,6 +98,22 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 #searchModal .sr-empty{text-align:center;padding:24px 0;color:#ccc;font-size:13px}
 #searchModal .sr-hl{background:#FFF3CD;color:#B8860B;border-radius:2px;padding:0 1px}
 #calendarModal .modal{max-width:360px;padding:22px 20px 18px}
+.stats-sec{border-top:1px solid #eee;margin-top:18px;padding-top:18px}
+.stats-sec h3{font-size:14px;font-weight:700;color:#1a1a1a;margin-bottom:14px}
+.stats-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.stat-item{background:#F7F9FC;border-radius:12px;padding:12px 8px;text-align:center}
+.stat-item .num{font-size:20px;font-weight:700;color:#4A90D9;line-height:1.3}
+.stat-item .num.green{color:#3A9D4F}
+.stat-item .num.red{color:#E24B4A}
+.stat-item .lbl{font-size:11px;color:#888;margin-top:4px}
+.stat-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed #f0f0f0;font-size:13px}
+.stat-row:last-child{border-bottom:none}
+.stat-row .k{color:#666}
+.stat-row .v{font-weight:600;color:#1a1a1a}
+.stat-bar{background:#eee;height:8px;border-radius:4px;overflow:hidden;margin:6px 0 14px}
+.stat-bar-fill{height:100%;border-radius:4px;background:linear-gradient(90deg,#3A9D4F,#5BC477)}
+.reset-btn{width:100%;margin-top:10px;padding:11px 0;border:none;border-radius:11px;background:#FEE;color:#E24B4A;font-size:14px;font-weight:600;cursor:pointer;transition:all .15s}
+.reset-btn:hover,.reset-btn:active{background:#E24B4A;color:#fff}
 .cal-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
 .cal-h button{background:#F0F2F5;border:none;width:32px;height:32px;border-radius:8px;cursor:pointer;font-size:14px;color:#555;display:flex;align-items:center;justify-content:center}
 .cal-h span{font-size:16px;font-weight:700;color:#1a1a1a}
@@ -171,7 +187,23 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
     <div class="opts" id="wpdOpts"></div>
     <div class="lb" style="margin-top:4px">发音口音</div>
     <div class="opts" id="accentOpts"></div>
-    <div class="btn-row">
+    <div class="stats-sec">
+      <h3>📊 汇总统计</h3>
+      <div class="stats-grid">
+        <div class="stat-item"><div class="num" id="stDay">-</div><div class="lbl">学习天数</div></div>
+        <div class="stat-item"><div class="num" id="stWords">-</div><div class="lbl">已学单词</div></div>
+        <div class="stat-item"><div class="num" id="stDone">-</div><div class="lbl">已打卡天数</div></div>
+      </div>
+      <div class="stat-row"><span class="k">自测总正确率</span><span class="v" id="stAcc">-</span></div>
+      <div class="stat-row"><span class="k">自测总错误率</span><span class="v" id="stErr">-</span></div>
+      <div class="stat-row"><span class="k">累计答题数</span><span class="v" id="stTotal">-</span></div>
+      <div class="stat-row"><span class="k">正确答题数</span><span class="v" id="stCor">-</span></div>
+      <div class="stat-row"><span class="k">错题本单词数</span><span class="v" id="stWrongC">-</span></div>
+      <div class="lb" style="margin-top:4px">正确率</div>
+      <div class="stat-bar"><div class="stat-bar-fill" id="stBar" style="width:0%"></div></div>
+      <button class="reset-btn" onclick="resetData()">🗑️ 重置所有学习数据</button>
+    </div>
+    <div class="btn-row" style="margin-top:14px">
       <button class="btn btn-s" onclick="closeSettings()">取消</button>
       <button class="btn btn-p" onclick="saveSettings()">保存</button>
     </div>
@@ -273,7 +305,7 @@ function init(){
   var custom = JSON.parse(localStorage.getItem("ielts_custom") || "[]");
   for(var k=0;k<custom.length;k++) allWords.push(custom[k]);
   if(custom.length > 0) rebuildPlan();
-  ldWrong(); ldDone(); updDayIdx(); rndrAll(); setAccentUI();
+  ldWrong(); ldDone(); ldStats(); ldMastered(); updDayIdx(); rndrAll(); setAccentUI();
 }
 function updDayIdx(){
   var nw = new Date(), td = new Date(nw.getFullYear(), nw.getMonth(), nw.getDate());
@@ -315,13 +347,14 @@ function rndrLCards(){
   c.innerHTML = "";
   for(var i = 0; i < tw.length; i++){
     var w = tw[i], wt = wWords.some(function(x){ return x.w === w.w; });
+    var mt = mastered.some(function(x){ return x.w === w.w; });
     var d = document.createElement("div");
     d.className = "card fi"; d.style.animationDelay = (i*0.04)+"s";
     d.innerHTML = '<div class="cn">No. '+(i+1)+'</div>'
       + '<div class="we">' + hE(w.w) + ' <button class="spk" onclick="spkBtn(this)"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0014 7.5v9a4.5 4.5 0 002.5-4.5zM14 3.23v2.06a7.02 7.02 0 010 13.42v2.06A9.02 9.02 0 0017 12a9.02 9.02 0 00-3-6.77z"/></svg></button></div>'
       + '<div class="ph">点击喇叭听发音 🔊</div>'
       + '<div class="mn">' + hE(w.m) + '</div>'
-      + (wt ? '<span class="tag tw">错题</span>' : '<span class="tag tn">新词</span>');
+      + (mt ? '<span class="tag tw" style="background:#EAF7ED;color:#3A9D4F">✓ 已掌握</span>' : (wt ? '<span class="tag tw">错题</span>' : '<span class="tag tn">新词</span>'));
     c.appendChild(d);
   }
 }
@@ -376,6 +409,8 @@ function chkQ(){
     for(var i = 0; i < ks.length; i++){ if(vi === ks[i] || vi.indexOf(ks[i]) >= 0 || ks[i].indexOf(vi) >= 0){ cor = true; break; } }
     ans = cur.m;
   } else { cor = n(v) === n(cur.w); ans = cur.w; }
+  addStat(cor);  // 记录自测统计
+  if(cor) addMastered(cur.w, cDay);  // 答对则记录该词已掌握
   e.classList.add(cor ? "cor" : "wro");
   if(cor){ fb.innerHTML = '<div class="qf cor">✓ 回答正确！</div>'; qScore++; }
   else { fb.innerHTML = '<div class="qf wro">✗ 正确答案：' + hE(ans) + '</div>'; quizBuf.push({w:cur.w,m:cur.m}); }
@@ -446,7 +481,7 @@ function mkDone(){
 }
 
 function rndrProg(){
-  var tot = PLAN.total_words || 9389, dn = Math.min((cDay+1)*wpd, tot), pct = Math.round(dn/tot*100);
+  var tot = PLAN.total_words || 9389, dn = Math.min(mastered.length, tot), pct = Math.round(dn/tot*100);
   document.getElementById("pFill").style.width = pct + "%";
   document.getElementById("pDone").textContent = "已学 " + dn + " 词";
   document.getElementById("pWrong").textContent = "错题 " + wWords.length + " 词";
@@ -465,6 +500,7 @@ function openSettings(){
     "<button class=\"opt" + (ttsAccent==="us"?" a":"") + "\" onclick=\"selAccent('us',this)\">🇺🇸 美式</button>"
     + "<button class=\"opt" + (ttsAccent==="uk"?" a":"") + "\" onclick=\"selAccent('uk',this)\">🇬🇧 英式</button>";
   tmpWpd = wpd; tmpAccent = ttsAccent;
+  renderStats();
 }
 function selWpd(n, el){
   tmpWpd = n;
@@ -771,6 +807,91 @@ function calPickDay(idx){
   closeCalendar();
   rndrAll();
   swTab("la");
+}
+
+// === 学习统计 ===
+var stats = { total: 0, correct: 0 };
+var mastered = [];  // 答对过的词 {w, m, d}
+function ldStats(){
+  try{ var s = JSON.parse(localStorage.getItem("ielts_stats") || "{}"); stats = { total: s.total||0, correct: s.correct||0 }; }catch(e){ stats = { total:0, correct:0 }; }
+}
+function svStats(){ localStorage.setItem("ielts_stats", JSON.stringify(stats)); }
+function addStat(correct){
+  stats.total++;
+  if(correct) stats.correct++;
+  svStats();
+}
+function ldMastered(){
+  try{ mastered = JSON.parse(localStorage.getItem("ielts_mastered") || "[]"); if(!Array.isArray(mastered)) mastered = []; }catch(e){ mastered = []; }
+}
+function svMastered(){ localStorage.setItem("ielts_mastered", JSON.stringify(mastered)); }
+// 答对某个词时记录，去重（同词不同天也算一个）
+function addMastered(w, d){
+  if(!mastered.some(function(x){ return x.w === w; })){
+    mastered.push({w:w, m:"", d:d});
+    svMastered();
+  }
+}
+// 某天是否完成 = 当天所有推荐词都已答对
+function isDayCompleted(day){
+  var words = gWords(day);
+  if(!words.length) return false;
+  for(var i = 0; i < words.length; i++){
+    if(!mastered.some(function(x){ return x.w === words[i].w; })) return false;
+  }
+  return true;
+}
+// 已完成的天数（按天去重）
+function completedDays(){
+  var days = [];
+  var maxDay = Math.ceil(allWords.length / wpd);
+  for(var d = 0; d < maxDay; d++){
+    if(isDayCompleted(d)) days.push(d);
+  }
+  return days;
+}
+function renderStats(){
+  var d = document.getElementById("stDay");
+  var totalWords = document.getElementById("stWords");
+  var doneCount = document.getElementById("stDone");
+  var acc = document.getElementById("stAcc");
+  var err = document.getElementById("stErr");
+  var tot = document.getElementById("stTotal");
+  var cor = document.getElementById("stCor");
+  var wrong = document.getElementById("stWrongC");
+  var bar = document.getElementById("stBar");
+  if(!d) return;
+  // 学习天数 = 真正完成的天数（当天所有词都答对过）
+  var cd = completedDays();
+  d.textContent = cd.length;
+  // 已学单词 = 去重后所有答对过的单词数
+  totalWords.textContent = mastered.length;
+  doneCount.textContent = doneDays.length;
+  // 正确率/错误率
+  var accRate = stats.total > 0 ? Math.round(stats.correct / stats.total * 100) : 0;
+  var errRate = stats.total > 0 ? 100 - accRate : 0;
+  acc.textContent = stats.total > 0 ? accRate + "%" : "-";
+  err.textContent = stats.total > 0 ? errRate + "%" : "-";
+  tot.textContent = stats.total;
+  cor.textContent = stats.correct;
+  wrong.textContent = wWords.length;
+  if(bar){ bar.style.width = accRate + "%"; }
+}
+var resetStep = 0;
+function resetData(){
+  var confirms = [
+    "确定要重置所有学习数据吗？\n\n此操作将清除：\n· 学习进度\n· 打卡记录\n· 自测统计数据\n· 错题本\n· 已导入的自定义词汇\n\n点击「确定」继续，此操作不可恢复！",
+    "⚠️ 再次确认！\n\n真的要重置所有数据吗？\n这将删除你的全部学习记录，从第 1 天重新开始！",
+    "🚨 最后一次确认！\n\n点击「确定」将立即清空所有数据并重新开始学习。\n你确定吗？"
+  ];
+  resetStep++;
+  if(resetStep > confirms.length) resetStep = confirms.length;
+  if(!confirm(confirms[resetStep-1])){ resetStep = 0; return; }
+  if(resetStep < confirms.length) return;
+  // 三遍都确认，执行重置
+  resetStep = 0;
+  localStorage.clear();
+  location.reload();
 }
 
 init();
