@@ -93,6 +93,8 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 #searchModal .sr-item{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border-bottom:1px solid #f0f0f0;cursor:pointer;transition:background .1s;border-radius:8px}
 #searchModal .sr-item:active{background:#EBF3FD}
 #searchModal .sr-word{font-size:15px;font-weight:600;color:#1a1a1a}
+#searchModal .sr-ipa{font-size:12px;font-weight:400;color:#4A90D9;font-style:italic;margin-left:4px}
+.card .ipa{font-family:"Doulos SIL","Gentium Plus","Segoe UI",sans-serif;letter-spacing:.3px}
 #searchModal .sr-mean{font-size:12px;color:#888;margin-top:2px;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #searchModal .sr-day{font-size:11px;color:#bbb;white-space:nowrap;margin-left:8px}
 #searchModal .sr-empty{text-align:center;padding:24px 0;color:#ccc;font-size:13px}
@@ -376,7 +378,7 @@ function rndrLCards(){
     d.className = "card fi"; d.style.animationDelay = (i*0.04)+"s";
     d.innerHTML = '<div class="cn">No. '+(i+1)+'</div>'
       + '<div class="we">' + hE(w.w) + ' <button class="spk" onclick="spkBtn(this)"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0014 7.5v9a4.5 4.5 0 002.5-4.5zM14 3.23v2.06a7.02 7.02 0 010 13.42v2.06A9.02 9.02 0 0017 12a9.02 9.02 0 00-3-6.77z"/></svg></button></div>'
-      + '<div class="ph">点击喇叭听发音 🔊</div>'
+      + '<div class="ph">' + (w.p ? '<span class="ipa">/' + hE(w.p) + '/</span>' : '点击喇叭听发音 🔊') + '</div>'
       + '<div class="mn">' + hE(w.m) + '</div>'
       + (mt ? '<span class="tag tw" style="background:#EAF7ED;color:#3A9D4F">✓ 已掌握</span>' : (wt ? '<span class="tag tw">错题</span>' : '<span class="tag tn">新词</span>'));
     c.appendChild(d);
@@ -437,16 +439,16 @@ function chkQ(){
   if(cor) addMastered(cur.w, cDay);  // 答对则记录该词已掌握
   e.classList.add(cor ? "cor" : "wro");
   if(cor){ fb.innerHTML = '<div class="qf cor">✓ 回答正确！</div>'; qScore++; }
-  else { fb.innerHTML = '<div class="qf wro">✗ 正确答案：' + hE(ans) + '</div>'; quizBuf.push({w:cur.w,m:cur.m}); }
+  else { fb.innerHTML = '<div class="qf wro">✗ 正确答案：' + hE(ans) + '</div>'; quizBuf.push({w:cur.w,m:cur.m,p:cur.p}); }
   setTimeout(function(){ qIdx++; shQ(); }, cor ? 700 : 1800);
 }
-function skQ(){ quizBuf.push({w:tWords[qIdx].w,m:tWords[qIdx].m}); qTotal++; qIdx++; shQ(); }
+function skQ(){ quizBuf.push({w:tWords[qIdx].w,m:tWords[qIdx].m,p:tWords[qIdx].p}); qTotal++; qIdx++; shQ(); }
 function n(s){ return (s||"").toLowerCase().replace(/[.,;!?，。；！？\s\-\/]/g,""); }
 
 function ldWrong(){ try{ wWords = JSON.parse(gk("ielts_w") || "[]"); } catch(e){ wWords = []; } }
 function svWrong(){ sk("ielts_w", JSON.stringify(wWords)); }
 function adWrong(w){
-  if(!wWords.some(function(x){ return x.w === w.w; })){ wWords.push({w:w.w,m:w.m,d:cDay}); svWrong(); rndrProg(); rndrLCards(); }
+  if(!wWords.some(function(x){ return x.w === w.w; })){ wWords.push({w:w.w,m:w.m,p:w.p,d:cDay}); svWrong(); rndrProg(); rndrLCards(); }
 }
 function rmWrong(i){ wWords.splice(i,1); svWrong(); rndrWCards(); rndrProg(); }
 function clrWrong(){ if(!confirm("确定清空所有错题？")) return; wWords = []; svWrong(); rndrWCards(); rndrProg(); }
@@ -459,6 +461,7 @@ function rndrWCards(){
     d.className = "card";
     d.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><span style="font-size:12px;color:#E24B4A;font-weight:600">错题 #'+(i+1)+'</span><span style="font-size:10px;color:#ccc">来自第'+(w.d+1)+'天</span></div>'
       + '<div class="we">' + hE(w.w) + ' <button class="spk" onclick="spkBtn(this)"><svg viewBox="0 0 24 24" width="14" height="14"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0014 7.5v9a4.5 4.5 0 002.5-4.5z" fill="currentColor"/></svg></button></div>'
+      + (w.p ? '<div class="ph">/' + hE(w.p) + '/</div>' : '')
       + '<div class="mn">' + hE(w.m) + '</div>'
       + '<button class="bt bg" style="margin-top:8px;width:100%;padding:8px 0;font-size:12px" onclick="rmWrong('+i+')">✓ 已掌握，移除</button>';
     c.appendChild(d);
@@ -669,12 +672,12 @@ function buildSearchIndex(){
   for(var d in PLAN.plan){
     var list = PLAN.plan[d];
     for(var i = 0; i < list.length; i++){
-      searchIndex.push({w: list[i].w, m: list[i].m, day: d});
+      searchIndex.push({w: list[i].w, m: list[i].m, p: list[i].p, day: d});
     }
   }
   var custom = JSON.parse(gk("ielts_custom") || "[]");
   for(var j = 0; j < custom.length; j++){
-    searchIndex.push({w: custom[j].w, m: custom[j].m, day: "自定义"});
+    searchIndex.push({w: custom[j].w, m: custom[j].m, p: custom[j].p, day: "自定义"});
   }
 }
 function openSearch(){
@@ -710,7 +713,7 @@ function doSearch(){
     var dayLabel = r.day === "自定义" ? "自定义" : ("第 " + (Math.floor((new Date(r.day+"T00:00:00") - SD)/86400000)+1) + " 天");
     var wHl = hl(hE(r.w)), mHl = hl(hE(r.m.length>30?r.m.slice(0,30)+"...":r.m));
     html += '<div class="sr-item" data-day="' + hE(r.day) + '" data-word="' + hE(r.w) + '" onclick="searchGoto(this)">'
-      + '<div><div class="sr-word">' + wHl + '</div>'
+      + '<div><div class="sr-word">' + wHl + (r.p ? ' <span class="sr-ipa">/' + hE(r.p) + '/</span>' : '') + '</div>'
       + '<div class="sr-mean" title="' + hE(r.m) + '">' + mHl + '</div></div>'
       + '<div class="sr-day">' + dayLabel + '</div></div>';
   }
