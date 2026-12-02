@@ -133,6 +133,11 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 .cal-info i{width:8px;height:8px;border-radius:50%;display:inline-block}
 .cal-info .i-done{background:#3A9D4F}
 .cal-info .i-today{border:1.5px solid #4A90D9;width:10px;height:10px;background:#fff}
+/* === 学习进度备份 === */
+.bak-sec{margin-top:12px;padding-top:12px;border-top:1px dashed #E5E9EF}
+.bak-title{font-size:14px;color:#555;margin-bottom:10px;font-weight:600}
+.bak-row{display:flex;gap:8px}
+.anote{font-size:12px;color:#AAB;text-align:center;line-height:1.6}
 </style>
 </head>
 <body>
@@ -183,7 +188,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 <div class="ov" id="settingsModal">
   <div class="modal">
     <h2>⚙️ 学习设置</h2>
-    <div class="lb">每日学习单词数</div>
+    <div class="lb" style="margin-top:2px">每日学习单词数</div>
     <div class="opts" id="wpdOpts"></div>
     <div class="lb" style="margin-top:4px">发音口音</div>
     <div class="opts" id="accentOpts"></div>
@@ -202,6 +207,15 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
       <div class="lb" style="margin-top:4px">正确率</div>
       <div class="stat-bar"><div class="stat-bar-fill" id="stBar" style="width:0%"></div></div>
       <button class="reset-btn" onclick="resetData()">🗑️ 重置所有学习数据</button>
+      <div class="bak-sec">
+        <div class="bak-title">💾 学习进度备份</div>
+        <div class="bak-row">
+          <button class="bt bs" style="flex:1" onclick="exportProgress()">📤 导出进度</button>
+          <button class="bt bs" style="flex:1" onclick="document.getElementById('impProgInp').click()">📥 导入进度</button>
+        </div>
+        <input type="file" id="impProgInp" accept=".json" style="display:none" onchange="importProgress(this)">
+        <div class="anote" style="margin-top:8px">导出为备份文件，可在其他设备导入恢复进度</div>
+      </div>
     </div>
     <div class="btn-row" style="margin-top:14px">
       <button class="btn btn-s" onclick="closeSettings()">取消</button>
@@ -276,16 +290,20 @@ var allWords = [];
 (function(){
   for(var d in PLAN.plan) for(var i=0;i<PLAN.plan[d].length;i++) allWords.push(PLAN.plan[d][i]);
 })();
-var wpd = parseInt(localStorage.getItem("ielts_wpd")) || 10;
-var ttsAccent = localStorage.getItem("ielts_accent") || "us";
-// 动态起始日期：首次访问时记录，之后每次用今天减起始日 = 已学天数
-var SD = getStartDate();
+// === 账号系统：按用户隔离数据 ===
+var CUR = null; // 当前登录用户手机号
+function PK(k){ return (CUR && k.indexOf("ielts_") !== 0) ? "ielts_u_" + CUR + "_" + k : (k.indexOf("ielts_") === 0 ? k : "ielts_" + k); }
+function gk(k){ return localStorage.getItem(PK(k)); }
+function sk(k, v){ localStorage.setItem(PK(k), v); }
+var wpd = 10, ttsAccent = "us";
+// 动态起始日期：首次访问时记录，之后每次用今天减起始日 = 已学天数（登录后加载）
+var SD = new Date();
 var cDay = 0, tWords = [], qIdx = 0, qScore = 0, qTotal = 0, quizBuf = [], wWords = [];
 var doneDays = [];
 var calYear, calMonth;
 
 function getStartDate(){
-  var saved = localStorage.getItem("ielts_start_date");
+  var saved = gk("ielts_start_date");
   if(saved){
     // 已有起始日，从存储的日期字符串重建（避免时区偏差）
     var parts = saved.split("-");
@@ -295,17 +313,23 @@ function getStartDate(){
   // 新用户首次访问：今天就是第 1 天
   var today = new Date();
   var start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  localStorage.setItem("ielts_start_date", start.getFullYear() + "-" + pad2(start.getMonth()+1) + "-" + pad2(start.getDate()));
+  sk("ielts_start_date", start.getFullYear() + "-" + pad2(start.getMonth()+1) + "-" + pad2(start.getDate()));
   return start;
 }
 function pad2(n){ return n < 10 ? "0" + n : "" + n; }
 
-function init(){
-  // Load custom imported words
-  var custom = JSON.parse(localStorage.getItem("ielts_custom") || "[]");
+// 登录后加载该用户的全部数据
+function loadUserData(){
+  wpd = parseInt(gk("ielts_wpd")) || 10;
+  ttsAccent = gk("ielts_accent") || "us";
+  SD = getStartDate();
+  var custom = JSON.parse(gk("ielts_custom") || "[]");
   for(var k=0;k<custom.length;k++) allWords.push(custom[k]);
   if(custom.length > 0) rebuildPlan();
-  ldWrong(); ldDone(); ldStats(); ldMastered(); updDayIdx(); rndrAll(); setAccentUI();
+  ldWrong(); ldDone(); ldStats(); ldMastered();
+}
+function init(){
+  updDayIdx(); rndrAll(); setAccentUI();
 }
 function updDayIdx(){
   var nw = new Date(), td = new Date(nw.getFullYear(), nw.getMonth(), nw.getDate());
@@ -419,8 +443,8 @@ function chkQ(){
 function skQ(){ quizBuf.push({w:tWords[qIdx].w,m:tWords[qIdx].m}); qTotal++; qIdx++; shQ(); }
 function n(s){ return (s||"").toLowerCase().replace(/[.,;!?，。；！？\s\-\/]/g,""); }
 
-function ldWrong(){ try{ wWords = JSON.parse(localStorage.getItem("ielts_w") || "[]"); } catch(e){ wWords = []; } }
-function svWrong(){ localStorage.setItem("ielts_w", JSON.stringify(wWords)); }
+function ldWrong(){ try{ wWords = JSON.parse(gk("ielts_w") || "[]"); } catch(e){ wWords = []; } }
+function svWrong(){ sk("ielts_w", JSON.stringify(wWords)); }
 function adWrong(w){
   if(!wWords.some(function(x){ return x.w === w.w; })){ wWords.push({w:w.w,m:w.m,d:cDay}); svWrong(); rndrProg(); rndrLCards(); }
 }
@@ -517,8 +541,8 @@ function selAccent(a, el){
 function closeSettings(){ document.getElementById("settingsModal").classList.remove("a"); }
 function saveSettings(){
   wpd = tmpWpd; ttsAccent = tmpAccent;
-  localStorage.setItem("ielts_wpd", wpd);
-  localStorage.setItem("ielts_accent", ttsAccent);
+  sk("ielts_wpd", wpd);
+  sk("ielts_accent", ttsAccent);
   var totalDays = Math.ceil(PLAN.total_words / wpd);
   if(cDay >= totalDays) cDay = totalDays - 1;
   closeSettings();
@@ -619,9 +643,9 @@ function doImport(){
   if(!importWords.length) return;
   for(var i=0;i<importWords.length;i++) allWords.push(importWords[i]);
   rebuildPlan();
-  var custom = JSON.parse(localStorage.getItem("ielts_custom") || "[]");
+  var custom = JSON.parse(gk("ielts_custom") || "[]");
   for(var j=0;j<importWords.length;j++) custom.push(importWords[j]);
-  localStorage.setItem("ielts_custom", JSON.stringify(custom));
+  sk("ielts_custom", JSON.stringify(custom));
   showToast("✅ 成功导入 " + importWords.length + " 个单词！");
   closeImport();
   rndrAll();
@@ -648,7 +672,7 @@ function buildSearchIndex(){
       searchIndex.push({w: list[i].w, m: list[i].m, day: d});
     }
   }
-  var custom = JSON.parse(localStorage.getItem("ielts_custom") || "[]");
+  var custom = JSON.parse(gk("ielts_custom") || "[]");
   for(var j = 0; j < custom.length; j++){
     searchIndex.push({w: custom[j].w, m: custom[j].m, day: "自定义"});
   }
@@ -732,11 +756,11 @@ function hE(s){ return String(s||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").
 // === Calendar functions ===
 function ldDone(){
   try{
-    var raw = JSON.parse(localStorage.getItem("ielts_done") || "[]");
+    var raw = JSON.parse(gk("ielts_done") || "[]");
     doneDays = Array.isArray(raw) ? raw : [];
   } catch(e){ doneDays = []; }
 }
-function svDone(){ localStorage.setItem("ielts_done", JSON.stringify(doneDays)); }
+function svDone(){ sk("ielts_done", JSON.stringify(doneDays)); }
 function isDone(dayIdx){ return doneDays.indexOf(dayIdx) >= 0; }
 function markDone(dayIdx){
   if(!isDone(dayIdx)){ doneDays.push(dayIdx); svDone(); }
@@ -813,18 +837,18 @@ function calPickDay(idx){
 var stats = { total: 0, correct: 0 };
 var mastered = [];  // 答对过的词 {w, m, d}
 function ldStats(){
-  try{ var s = JSON.parse(localStorage.getItem("ielts_stats") || "{}"); stats = { total: s.total||0, correct: s.correct||0 }; }catch(e){ stats = { total:0, correct:0 }; }
+  try{ var s = JSON.parse(gk("ielts_stats") || "{}"); stats = { total: s.total||0, correct: s.correct||0 }; }catch(e){ stats = { total:0, correct:0 }; }
 }
-function svStats(){ localStorage.setItem("ielts_stats", JSON.stringify(stats)); }
+function svStats(){ sk("ielts_stats", JSON.stringify(stats)); }
 function addStat(correct){
   stats.total++;
   if(correct) stats.correct++;
   svStats();
 }
 function ldMastered(){
-  try{ mastered = JSON.parse(localStorage.getItem("ielts_mastered") || "[]"); if(!Array.isArray(mastered)) mastered = []; }catch(e){ mastered = []; }
+  try{ mastered = JSON.parse(gk("ielts_mastered") || "[]"); if(!Array.isArray(mastered)) mastered = []; }catch(e){ mastered = []; }
 }
-function svMastered(){ localStorage.setItem("ielts_mastered", JSON.stringify(mastered)); }
+function svMastered(){ sk("ielts_mastered", JSON.stringify(mastered)); }
 // 答对某个词时记录，去重（同词不同天也算一个）
 function addMastered(w, d){
   if(!mastered.some(function(x){ return x.w === w; })){
@@ -888,13 +912,65 @@ function resetData(){
   if(resetStep > confirms.length) resetStep = confirms.length;
   if(!confirm(confirms[resetStep-1])){ resetStep = 0; return; }
   if(resetStep < confirms.length) return;
-  // 三遍都确认，执行重置
+  // 三遍都确认，执行重置（只清当前账号的学习数据，保留账号本身）
   resetStep = 0;
-  localStorage.clear();
+  var pre = PK("");
+  var rm = [];
+  for(var i=0;i<localStorage.length;i++){
+    var k = localStorage.key(i);
+    if(k.indexOf(pre) === 0) rm.push(k);
+  }
+  for(var j=0;j<rm.length;j++) localStorage.removeItem(rm[j]);
   location.reload();
 }
 
+// === 学习进度导出/导入 ===
+var BK_KEYS = ["ielts_wpd","ielts_accent","ielts_start_date","ielts_custom","ielts_w","ielts_done","ielts_stats","ielts_mastered"];
+function exportProgress(){
+  var data = { app: "ielts-daily", version: 1, exported: new Date().toISOString() };
+  for(var i=0;i<BK_KEYS.length;i++){
+    var v = gk(BK_KEYS[i]);
+    if(v !== null) data[BK_KEYS[i]] = v;
+  }
+  var blob = new Blob([JSON.stringify(data, null, 2)], {type: "application/json"});
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  var d = new Date();
+  a.download = "ielts_progress_" + d.getFullYear() + pad2(d.getMonth()+1) + pad2(d.getDate()) + ".json";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(a.href);
+  showToast("✅ 进度已导出，请保存好备份文件");
+}
+function importProgress(inp){
+  var f = inp.files && inp.files[0];
+  if(!f) return;
+  var reader = new FileReader();
+  reader.onload = function(){
+    try{
+      var data = JSON.parse(reader.result);
+      if(!data || data.app !== "ielts-daily") throw new Error("bad file");
+      var found = 0;
+      for(var i=0;i<BK_KEYS.length;i++){ if(data[BK_KEYS[i]] !== undefined) found++; }
+      if(found === 0) throw new Error("no data");
+      if(!confirm("导入备份将覆盖当前的学习进度（共 " + found + " 项数据），确定继续吗？")) { inp.value = ""; return; }
+      for(var j=0;j<BK_KEYS.length;j++){
+        if(data[BK_KEYS[j]] !== undefined) sk(BK_KEYS[j], data[BK_KEYS[j]]);
+      }
+      showToast("✅ 进度导入成功，正在刷新…");
+      setTimeout(function(){ location.reload(); }, 800);
+    }catch(e){
+      alert("导入失败：这不是有效的学习进度备份文件");
+    }
+    inp.value = "";
+  };
+  reader.readAsText(f);
+}
+
+loadUserData();
 init();
+</script>
 </script>
 </body>
 </html>
